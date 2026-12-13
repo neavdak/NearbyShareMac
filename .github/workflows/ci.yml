@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    name: Build, Test & Package macOS App
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift toolchain
+        run: swift --version
+
+      - name: Build Swift package
+        run: swift build
+
+      - name: Run unit and protocol tests
+        run: swift test
+
+      - name: Package NearbyShareMac.app
+        run: bash ./Scripts/build_app.sh
+
+      - name: Verify bundle Info.plist & signature
+        run: |
+          plutil -lint dist/NearbyShareMac.app/Contents/Info.plist
+          codesign --verify --deep --strict -v dist/NearbyShareMac.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent dist/NearbyShareMac.app dist/NearbyShareMac-macOS.zip
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NearbyShareMac-macOS
+          path: dist/NearbyShareMac-macOS.zip

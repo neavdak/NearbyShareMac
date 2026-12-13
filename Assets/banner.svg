@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="NearbyShareMac banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="50%" stop-color="#111C35"/>
+      <stop offset="100%" stop-color="#0D253F"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="pill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+
+  <!-- Subtle background grid -->
+  <g stroke="#1E293B" stroke-width="1" opacity="0.55">
+    <line x1="0" y1="85" x2="1200" y2="85"/>
+    <line x1="0" y1="170" x2="1200" y2="170"/>
+    <line x1="0" y1="255" x2="1200" y2="255"/>
+    <line x1="200" y1="0" x2="200" y2="340"/>
+    <line x1="400" y1="0" x2="400" y2="340"/>
+    <line x1="600" y1="0" x2="600" y2="340"/>
+    <line x1="800" y1="0" x2="800" y2="340"/>
+    <line x1="1000" y1="0" x2="1000" y2="340"/>
+  </g>
+
+  <!-- Ambient glows -->
+  <circle cx="190" cy="170" r="110" fill="#38BDF8" opacity="0.12" filter="url(#glow)"/>
+  <circle cx="1010" cy="170" r="110" fill="#6366F1" opacity="0.14" filter="url(#glow)"/>
+
+  <!-- Left badge icon -->
+  <rect x="84" y="102" width="136" height="136" rx="32" fill="url(#accent)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M124 146 L176 146"/>
+    <path d="M160 130 L176 146 L160 162"/>
+    <path d="M180 194 L128 194"/>
+    <path d="M144 178 L128 194 L144 210"/>
+  </g>
+
+  <!-- Title & subtitle -->
+  <text x="256" y="142" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="52" font-weight="800" letter-spacing="-1">NearbyShareMac</text>
+  <text x="256" y="184" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="22" font-weight="500">AirDrop for Everything Else — Native Google &amp; Samsung Quick Share for macOS</text>
+
+  <!-- Feature pills -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="14" font-weight="600">
+    <rect x="256" y="212" width="166" height="36" rx="18" fill="url(#pill)" stroke="#334155"/>
+    <text x="339" y="235" text-anchor="middle" fill="#38BDF8">Bidirectional Quick Share</text>
+
+    <rect x="434" y="212" width="164" height="36" rx="18" fill="url(#pill)" stroke="#334155"/>
+    <text x="516" y="235" text-anchor="middle" fill="#A5B4FC">UKEY2 E2E Encrypted</text>
+
+    <rect x="610" y="212" width="168" height="36" rx="18" fill="url(#pill)" stroke="#334155"/>
+    <text x="694" y="235" text-anchor="middle" fill="#34D399">Instant QR Wi-Fi Bridge</text>
+
+    <rect x="790" y="212" width="176" height="36" rx="18" fill="url(#pill)" stroke="#334155"/>
+    <text x="878" y="235" text-anchor="middle" fill="#FBBF24">Zero Phone App Needed</text>
+  </g>
+
+  <!-- Right side device transfer graphic -->
+  <g transform="translate(1005, 86)">
+    <!-- Mac icon card -->
+    <rect x="0" y="0" width="118" height="72" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-width="2"/>
+    <text x="59" y="42" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="700">macOS</text>
+    <!-- Bidirectional arrows -->
+    <path d="M44 82 L44 106 M37 99 L44 106 L51 99" stroke="#38BDF8" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M74 106 L74 82 M67 89 L74 82 L81 89" stroke="#818CF8" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Phone / Cross-device card -->
+    <rect x="14" y="114" width="90" height="60" rx="12" fill="#0F172A" stroke="#818CF8" stroke-width="2"/>
+    <text x="59" y="142" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700">Android</text>
+    <text x="59" y="159" text-anchor="middle" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="600">Samsung · Win · iOS</text>
+  </g>
+</svg>
