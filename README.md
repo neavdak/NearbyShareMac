@@ -42,7 +42,7 @@ Apple gave macOS **AirDrop**—and left Android, Samsung Galaxy, Windows, Chrome
 
 ### Option 1: Download Prebuilt `.app` (Recommended)
 
-1. Download **`NearbyShareMac-v1.0.0-macOS.zip`** from [**GitHub Releases**](https://github.com/neavdak/NearbyShareMac/releases/latest).
+1. Download **`NearbyShareMac-v1.1.0-macOS.zip`** from [**GitHub Releases**](https://github.com/neavdak/NearbyShareMac/releases/latest).
 2. Unzip and drag **`NearbyShareMac.app`** into `/Applications`.
 3. Because the release build is ad-hoc signed (not Apple-notarized), clear macOS Gatekeeper quarantine once:
    ```bash
