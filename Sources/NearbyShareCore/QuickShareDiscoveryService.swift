@@ -8,6 +8,7 @@ public struct DiscoveredQuickShareDevice: Identifiable, Equatable, Sendable {
     public let name: String
     public let deviceType: QuickShareDeviceType
     public let host: String
+    public let candidateHosts: [String]
     public let port: UInt16
     public let isContactsOnly: Bool
     public let lastSeen: Date
@@ -18,6 +19,7 @@ public struct DiscoveredQuickShareDevice: Identifiable, Equatable, Sendable {
         name: String,
         deviceType: QuickShareDeviceType,
         host: String,
+        candidateHosts: [String]? = nil,
         port: UInt16,
         isContactsOnly: Bool = false,
         lastSeen: Date = Date()
@@ -27,6 +29,7 @@ public struct DiscoveredQuickShareDevice: Identifiable, Equatable, Sendable {
         self.name = name
         self.deviceType = deviceType
         self.host = host
+        self.candidateHosts = candidateHosts ?? [host]
         self.port = port
         self.isContactsOnly = isContactsOnly
         self.lastSeen = lastSeen
@@ -240,7 +243,7 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
             return
         }
 
-        guard let (host, port) = Self.extractHostAndPort(from: sender) else {
+        guard let (hosts, port) = Self.extractHostsAndPort(from: sender), let primaryHost = hosts.first else {
             return
         }
 
@@ -253,12 +256,13 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
             serviceName: sender.name,
             name: deviceName,
             deviceType: deviceType,
-            host: host,
+            host: primaryHost,
+            candidateHosts: hosts,
             port: port,
             isContactsOnly: isContactsOnly
         )
         // Deduplicate stale mDNS endpoint IDs sharing the same peer IP.
-        let staleKeys = discoveredById.filter { $0.value.host == host && $0.key != peerEndpointId }.map(\.key)
+        let staleKeys = discoveredById.filter { $0.value.host == primaryHost && $0.key != peerEndpointId }.map(\.key)
         for staleKey in staleKeys {
             if let old = discoveredById.removeValue(forKey: staleKey),
                let monitored = monitoredServices.removeValue(forKey: old.serviceName) {
@@ -285,6 +289,7 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
             name: deviceName,
             deviceType: deviceType,
             host: existing.host,
+            candidateHosts: existing.candidateHosts,
             port: existing.port,
             isContactsOnly: isContactsOnly
         )
@@ -329,6 +334,15 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
         return host.replacingOccurrences(of: "-", with: " ")
     }
 
+    public func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
+        guard sender !== advertisedService else { return }
+        resolvingServices.removeValue(forKey: sender.name)
+    }
+
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String: NSNumber]) {
+        onStatusMessage?("mDNS browse error: \(errorDict)")
+    }
+
     public func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         let peerId = QuickShareIdentity.decodeServiceInstanceName(service.name)
         if peerId == identity.endpointId {
@@ -352,9 +366,11 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
         }
     }
 
-    private static func extractHostAndPort(from service: NetService) -> (String, UInt16)? {
+    private static func extractHostsAndPort(from service: NetService) -> ([String], UInt16)? {
         guard let addresses = service.addresses, service.port > 0 else { return nil }
-        var ipv6Fallback: (String, UInt16)?
+        var ipv4Hosts: [String] = []
+        var ipv6Hosts: [String] = []
+        var resolvedPort: UInt16 = 0
 
         for addrData in addresses {
             let result: (String, UInt16, Bool)? = addrData.withUnsafeBytes { rawPtr in
@@ -380,13 +396,16 @@ public final class QuickShareDiscoveryService: NSObject, NetServiceDelegate, Net
                 return nil
             }
             if let (host, port, isIPv4) = result, port > 0 {
+                if resolvedPort == 0 { resolvedPort = port }
                 if isIPv4 {
-                    return (host, port)
-                } else if ipv6Fallback == nil {
-                    ipv6Fallback = (host, port)
+                    if !ipv4Hosts.contains(host) { ipv4Hosts.append(host) }
+                } else {
+                    if !ipv6Hosts.contains(host) { ipv6Hosts.append(host) }
                 }
             }
         }
-        return ipv6Fallback
+        let combined = ipv4Hosts + ipv6Hosts
+        guard !combined.isEmpty, resolvedPort > 0 else { return nil }
+        return (combined, resolvedPort)
     }
 }

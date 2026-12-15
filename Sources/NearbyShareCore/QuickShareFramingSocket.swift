@@ -95,14 +95,33 @@ public final class POSIXSocket: @unchecked Sendable {
     }
 
     public static func connect(host: String, port: UInt16, timeoutSeconds: TimeInterval = 12) async throws -> POSIXSocket {
-        try await withCheckedThrowingContinuation { continuation in
+        try await connect(hosts: [host], port: port, timeoutPerHost: timeoutSeconds)
+    }
+
+    public static func connect(hosts: [String], port: UInt16, timeoutPerHost: TimeInterval = 4.0) async throws -> POSIXSocket {
+        var uniqueHosts: [String] = []
+        for candidate in hosts where !candidate.isEmpty {
+            if !uniqueHosts.contains(candidate) {
+                uniqueHosts.append(candidate)
+            }
+        }
+        guard !uniqueHosts.isEmpty else {
+            throw TransportError.connectFailed("No host address available for peer.")
+        }
+
+        return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let socket = try Self.connectBlocking(host: host, port: port, timeoutSeconds: timeoutSeconds)
-                    continuation.resume(returning: socket)
-                } catch {
-                    continuation.resume(throwing: error)
+                var lastError: Error?
+                for host in uniqueHosts {
+                    do {
+                        let socket = try Self.connectBlocking(host: host, port: port, timeoutSeconds: timeoutPerHost)
+                        continuation.resume(returning: socket)
+                        return
+                    } catch {
+                        lastError = error
+                    }
                 }
+                continuation.resume(throwing: lastError ?? TransportError.connectFailed("Failed to connect to peer."))
             }
         }
     }
@@ -130,18 +149,44 @@ public final class POSIXSocket: @unchecked Sendable {
                 var noSigPipe: Int32 = 1
                 setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
-                var tv = timeval(
-                    tv_sec: Int(timeoutSeconds),
-                    tv_usec: Int32((timeoutSeconds - floor(timeoutSeconds)) * 1_000_000)
-                )
-                setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                let origFlags = fcntl(fd, F_GETFL, 0)
+                if origFlags >= 0 {
+                    _ = fcntl(fd, F_SETFL, origFlags | O_NONBLOCK)
+                }
 
-                if Darwin.connect(fd, current.pointee.ai_addr, current.pointee.ai_addrlen) == 0 {
+                let connectRes = Darwin.connect(fd, current.pointee.ai_addr, current.pointee.ai_addrlen)
+                var connected = false
+                if connectRes == 0 {
+                    connected = true
+                } else if errno == EINPROGRESS {
+                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    let timeoutMs = Int32(max(1, Int(timeoutSeconds * 1000)))
+                    let pollRes = Darwin.poll(&pfd, 1, timeoutMs)
+                    if pollRes > 0 {
+                        var soErr: Int32 = 0
+                        var soLen = socklen_t(MemoryLayout<Int32>.size)
+                        if getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &soLen) == 0, soErr == 0 {
+                            connected = true
+                        } else {
+                            lastErrno = soErr != 0 ? soErr : ECONNREFUSED
+                        }
+                    } else if pollRes == 0 {
+                        lastErrno = ETIMEDOUT
+                    } else {
+                        lastErrno = errno
+                    }
+                } else {
+                    lastErrno = errno
+                }
+
+                if connected {
+                    if origFlags >= 0 {
+                        _ = fcntl(fd, F_SETFL, origFlags)
+                    }
                     var noTimeout = timeval(tv_sec: 120, tv_usec: 0)
                     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &noTimeout, socklen_t(MemoryLayout<timeval>.size))
                     return POSIXSocket(fileDescriptor: fd)
                 }
-                lastErrno = errno
                 Darwin.close(fd)
             } else {
                 lastErrno = errno
@@ -149,6 +194,11 @@ public final class POSIXSocket: @unchecked Sendable {
             ptr = current.pointee.ai_next
         }
 
+        if lastErrno == EHOSTDOWN || lastErrno == EHOSTUNREACH || lastErrno == ETIMEDOUT {
+            throw TransportError.connectFailed(
+                "errno \(lastErrno) (\(String(cString: strerror(lastErrno)))) — your Wi-Fi router may be blocking device-to-device traffic (AP Isolation / Block Relay). Use USB Direct Bridge, USB Tethering, or Mobile Hotspot."
+            )
+        }
         throw TransportError.connectFailed("errno \(lastErrno) (\(String(cString: strerror(lastErrno))))")
     }
 
@@ -404,7 +454,11 @@ public final class QuickShareFramingSocket: @unchecked Sendable {
     }
 
     public static func connect(host: String, port: UInt16) async throws -> QuickShareFramingSocket {
-        let sock = try await POSIXSocket.connect(host: host, port: port)
+        try await connect(hosts: [host], port: port)
+    }
+
+    public static func connect(hosts: [String], port: UInt16) async throws -> QuickShareFramingSocket {
+        let sock = try await POSIXSocket.connect(hosts: hosts, port: port)
         return QuickShareFramingSocket(socket: sock)
     }
 

@@ -16,6 +16,7 @@ public final class OutboundQuickShareSession: @unchecked Sendable {
     private static let fileChunkSize = 512 * 1024
 
     private let host: String
+    private let candidateHosts: [String]
     private let port: UInt16
     private let identity: QuickShareIdentity
     private let peerName: String
@@ -28,6 +29,7 @@ public final class OutboundQuickShareSession: @unchecked Sendable {
 
     public init(
         host: String,
+        candidateHosts: [String]? = nil,
         port: UInt16,
         identity: QuickShareIdentity,
         peerName: String,
@@ -37,6 +39,7 @@ public final class OutboundQuickShareSession: @unchecked Sendable {
         onProgress: @escaping @Sendable (QuickShareTransferProgress) -> Void
     ) {
         self.host = host
+        self.candidateHosts = candidateHosts ?? [host]
         self.port = port
         self.identity = identity
         self.peerName = peerName
@@ -51,7 +54,7 @@ public final class OutboundQuickShareSession: @unchecked Sendable {
     }
 
     public func run() async throws -> OutboundTransferResult {
-        let socket = try await QuickShareFramingSocket.connect(host: host, port: port)
+        let socket = try await QuickShareFramingSocket.connect(hosts: candidateHosts, port: port)
         self.transport = socket
         defer { socket.close() }
 

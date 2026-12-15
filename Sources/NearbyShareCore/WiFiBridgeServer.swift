@@ -9,6 +9,7 @@ public enum NetworkInterfaceDetector {
         }
         defer { freeifaddrs(ifaddrPointer) }
 
+        var usbTetherOrHotspot: String?
         var preferredEn0: String?
         var otherPrivate: String?
         var anyNonLoopback: String?
@@ -34,7 +35,9 @@ public enum NetworkInterfaceDetector {
                     let ip = String(cString: hostBuffer)
                     let name = String(cString: current.pointee.ifa_name)
                     if !ip.hasPrefix("169.254.") {
-                        if name == "en0" {
+                        if name != "en0" && name.hasPrefix("en") && (ip.hasPrefix("192.168.42.") || ip.hasPrefix("172.20.10.")) {
+                            if usbTetherOrHotspot == nil { usbTetherOrHotspot = ip }
+                        } else if name == "en0" {
                             preferredEn0 = ip
                         } else if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || ip.hasPrefix("172.") {
                             if otherPrivate == nil { otherPrivate = ip }
@@ -47,7 +50,7 @@ public enum NetworkInterfaceDetector {
             ptr = current.pointee.ifa_next
         }
 
-        return preferredEn0 ?? otherPrivate ?? anyNonLoopback ?? "127.0.0.1"
+        return usbTetherOrHotspot ?? preferredEn0 ?? otherPrivate ?? anyNonLoopback ?? "127.0.0.1"
     }
 }
 
@@ -135,6 +138,10 @@ public final class WiFiBridgeServer: @unchecked Sendable {
 
     public var bridgeURLString: String {
         "http://\(currentIPAddress):\(port)/?t=\(token)"
+    }
+
+    public var loopbackBridgeURLString: String {
+        "http://127.0.0.1:\(port)/?t=\(token)"
     }
 
     public init(bindHost: String? = nil, callbacks: Callbacks) {

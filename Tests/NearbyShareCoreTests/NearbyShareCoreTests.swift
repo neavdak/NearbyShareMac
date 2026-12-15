@@ -321,6 +321,57 @@ final class NearbyShareCoreTests: XCTestCase {
         XCTAssertEqual((textResp as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertEqual(receivedTexts.get(), ["Hello from Galaxy!"])
     }
+
+    // 6. Loopback URL helper for USB Direct Bridge
+    func testWiFiBridgeLoopbackURLAndStateEndpoint() async throws {
+        let server = WiFiBridgeServer(
+            bindHost: "127.0.0.1",
+            callbacks: WiFiBridgeServer.Callbacks(
+                getMacName: { "Loopback Mac" },
+                getDestinationDirectory: { FileManager.default.temporaryDirectory },
+                getStagedFiles: { [] },
+                getSharedTexts: { [] },
+                onUploadProgress: { _, _, _ in },
+                onFileReceived: { _, _ in },
+                onFileDownloadedByPeer: { _ in },
+                onTextReceived: { _ in }
+            )
+        )
+        try server.start(port: 0)
+        defer { server.stop() }
+
+        let expectedPrefix = "http://127.0.0.1:\(server.port)/?t=\(server.token)"
+        XCTAssertEqual(server.loopbackBridgeURLString, expectedPrefix)
+
+        let stateURL = URL(string: "http://127.0.0.1:\(server.port)/api/state?t=\(server.token)")!
+        let (data, resp) = try await URLSession.shared.data(from: stateURL)
+        XCTAssertEqual((resp as? HTTPURLResponse)?.statusCode, 200)
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        XCTAssertEqual(json?["macName"] as? String, "Loopback Mac")
+    }
+
+    // 7. Multi-host connect fallback from unreachable host to working listener
+    func testPOSIXSocketConnectFallbackAcrossCandidateHosts() async throws {
+        let listener = try POSIXTCPListener(bindHost: "127.0.0.1", port: 0)
+        defer { listener.stop() }
+
+        let accepted = LockedBox<Bool>(false)
+        listener.startAccepting { sock in
+            accepted.set(true)
+            sock.close()
+        }
+
+        // 192.0.2.1 (TEST-NET-1) is unreachable; fallback should quickly connect to 127.0.0.1.
+        let socket = try await POSIXSocket.connect(
+            hosts: ["192.0.2.1", "127.0.0.1"],
+            port: listener.port,
+            timeoutPerHost: 0.4
+        )
+        socket.close()
+
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(accepted.get())
+    }
 }
 
 private final class LockedBox<T>: @unchecked Sendable {

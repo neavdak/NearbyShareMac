@@ -125,6 +125,10 @@ public final class TransferCoordinator: ObservableObject {
     @Published public private(set) var bleStatus: String = "Idle"
     @Published public private(set) var isScanning: Bool = false
     @Published public private(set) var bridgeURLString: String = ""
+    @Published public private(set) var usbAndroidDevice: ADBConnectedDevice?
+    @Published public private(set) var usbBridgeActive: Bool = false
+    @Published public private(set) var usbBridgeStatus: String = ""
+    @Published public private(set) var usbBridgeURLString: String = ""
     @Published public var bannerError: String?
 
     private enum Keys {
@@ -144,6 +148,8 @@ public final class TransferCoordinator: ObservableObject {
     private var temporaryZipURLs: [URL] = []
     private var activeBridgeUploadIds: [String: UUID] = [:]
     private var activeOutboundSessions: [UUID: OutboundQuickShareSession] = [:]
+    private var usbTunnelPort: UInt16 = 0
+    private var usbTunnelSerial: String?
 
     public init() {
         let savedName = UserDefaults.standard.string(forKey: Keys.deviceName)
@@ -260,6 +266,7 @@ public final class TransferCoordinator: ObservableObject {
         }
 
         startPathMonitor()
+        refreshUSBBridge()
     }
 
     public func shutdown() {
@@ -268,6 +275,12 @@ public final class TransferCoordinator: ObservableObject {
         discoveryService.stopScanning()
         discoveryService.stopAdvertising()
         bridgeServer.stop()
+        if let serial = usbTunnelSerial, usbTunnelPort > 0 {
+            let port = usbTunnelPort
+            Task.detached {
+                await ADBUSBBridgeManager.removeReverseTunnel(serial: serial, port: port)
+            }
+        }
         for tempZip in temporaryZipURLs {
             try? FileManager.default.removeItem(at: tempZip)
         }
@@ -295,6 +308,7 @@ public final class TransferCoordinator: ObservableObject {
         discoveryService.refreshScan()
         isScanning = true
         bridgeURLString = bridgeServer.bridgeURLString
+        refreshUSBBridge()
     }
 
     public func stopScan() {
@@ -305,6 +319,76 @@ public final class TransferCoordinator: ObservableObject {
     public func rotateBridgeToken() {
         bridgeServer.rotateToken()
         bridgeURLString = bridgeServer.bridgeURLString
+        if usbBridgeActive {
+            usbBridgeURLString = bridgeServer.loopbackBridgeURLString
+        }
+        refreshUSBBridge()
+    }
+
+    public func refreshUSBBridge() {
+        Task { [weak self] in
+            guard let self else { return }
+            let port = self.bridgeServer.port
+            guard port > 0 else { return }
+
+            guard let device = await ADBUSBBridgeManager.detectConnectedDevice() else {
+                self.usbAndroidDevice = nil
+                self.usbBridgeActive = false
+                self.usbBridgeURLString = ""
+                self.usbBridgeStatus = ""
+                self.usbTunnelSerial = nil
+                self.usbTunnelPort = 0
+                return
+            }
+
+            do {
+                try await ADBUSBBridgeManager.setupReverseTunnel(serial: device.serial, port: port)
+                self.usbAndroidDevice = device
+                self.usbBridgeActive = true
+                self.usbTunnelSerial = device.serial
+                self.usbTunnelPort = port
+                self.usbBridgeURLString = self.bridgeServer.loopbackBridgeURLString
+                self.usbBridgeStatus = "USB Direct ready for \(device.displayName) (bypasses Wi-Fi router)"
+            } catch {
+                self.usbAndroidDevice = device
+                self.usbBridgeActive = false
+                self.usbBridgeURLString = ""
+                self.usbBridgeStatus = error.localizedDescription
+            }
+        }
+    }
+
+    public func openBridgeOnUSBPhone() {
+        Task { [weak self] in
+            guard let self else { return }
+            let port = self.bridgeServer.port
+            guard port > 0 else {
+                self.bannerError = "Bridge server is not running yet."
+                return
+            }
+
+            do {
+                guard let device = await ADBUSBBridgeManager.detectConnectedDevice() else {
+                    self.usbAndroidDevice = nil
+                    self.usbBridgeActive = false
+                    self.usbBridgeURLString = ""
+                    self.bannerError = "No USB-debugging Android phone detected. Unlock your phone and tap Allow on USB debugging."
+                    return
+                }
+
+                try await ADBUSBBridgeManager.setupReverseTunnel(serial: device.serial, port: port)
+                let targetURL = self.bridgeServer.loopbackBridgeURLString
+                self.usbAndroidDevice = device
+                self.usbBridgeActive = true
+                self.usbTunnelSerial = device.serial
+                self.usbTunnelPort = port
+                self.usbBridgeURLString = targetURL
+                self.usbBridgeStatus = "USB Direct ready for \(device.displayName) (bypasses Wi-Fi router)"
+                try await ADBUSBBridgeManager.openURLOnDevice(serial: device.serial, urlString: targetURL)
+            } catch {
+                self.bannerError = "Could not open USB Bridge on phone: \(error.localizedDescription)"
+            }
+        }
     }
 
     public func stageURLs(_ urls: [URL]) {
@@ -420,6 +504,7 @@ public final class TransferCoordinator: ObservableObject {
 
         let session = OutboundQuickShareSession(
             host: device.host,
+            candidateHosts: device.candidateHosts,
             port: device.port,
             identity: identity,
             peerName: device.name,
@@ -556,6 +641,11 @@ public final class TransferCoordinator: ObservableObject {
                 self.activeTransfers.removeAll { $0.id == transferId }
                 if self.pendingApproval != nil {
                     self.resolvePendingApproval(accepted: false)
+                }
+                if case TransportError.endOfStream = error {
+                    // Ignore empty TCP connection probes
+                } else {
+                    self.bannerError = "Quick Share receive failed: \(error.localizedDescription)"
                 }
             }
         }

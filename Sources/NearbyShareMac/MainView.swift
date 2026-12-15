@@ -21,6 +21,11 @@ struct MainView: View {
             topStatusBar
             Divider()
 
+            if coordinator.usbBridgeActive, let device = coordinator.usbAndroidDevice {
+                usbDirectBanner(device: device)
+                Divider()
+            }
+
             if let err = coordinator.bannerError {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -96,6 +101,32 @@ struct MainView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+
+    private func usbDirectBanner(device: ADBConnectedDevice) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "cable.connector.horizontal")
+                .font(.title2)
+                .foregroundStyle(.green)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("USB Direct Ready — \(device.displayName)")
+                    .font(.callout.bold())
+                Text("Bypasses Wi-Fi router isolation for full-speed bidirectional sharing")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button("Open on Phone") {
+                coordinator.openBridgeOnUSBPhone()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.green.opacity(0.12))
     }
 
     private var activeTransfersSection: some View {
@@ -368,6 +399,24 @@ struct MainView: View {
                     Button("New Security Token") {
                         coordinator.rotateBridgeToken()
                     }
+                    Button("Check USB Phone") {
+                        coordinator.refreshUSBBridge()
+                    }
+                }
+
+                if coordinator.usbBridgeActive, let device = coordinator.usbAndroidDevice {
+                    VStack(spacing: 6) {
+                        Button("Open on \(device.displayName) via USB") {
+                            coordinator.openBridgeOnUSBPhone()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Text("USB URL: \(coordinator.usbBridgeURLString)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .padding(.top, 4)
                 }
             }
             .frame(maxWidth: 320)
